@@ -1,12 +1,34 @@
 import java.util.Properties
+import java.net.URI
 
 val localProperties = Properties().apply {
     load(rootProject.file("local.properties").inputStream())
 }
 
+fun requiredLocalProperty(name: String): String = localProperties.getProperty(name)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() && it != "null" }
+    ?: error("Required local.properties value '$name' is missing or empty.")
+
+val supabaseUrl = requiredLocalProperty("SUPABASE_URL")
+val parsedSupabaseUrl = runCatching { URI(supabaseUrl) }.getOrNull()
+require(
+    parsedSupabaseUrl != null &&
+        parsedSupabaseUrl.scheme == "https" &&
+        parsedSupabaseUrl.host?.lowercase()?.endsWith(".supabase.co") == true &&
+        parsedSupabaseUrl.path in listOf("", "/") &&
+        parsedSupabaseUrl.userInfo == null
+) { "SUPABASE_URL must be a valid HTTPS Supabase project URL." }
+
+val supabasePublishableKey = requiredLocalProperty("SUPABASE_PUBLISHABLE_KEY")
+require(supabasePublishableKey.matches(Regex("sb_publishable_[A-Za-z0-9_-]+"))) {
+    "SUPABASE_PUBLISHABLE_KEY must be a non-empty Supabase publishable key."
+}
+
 plugins {
     alias(libs.plugins.android.application)
-    id("org.jetbrains.kotlin.plugin.serialization")
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.compose.compiler)
 }
 
 android {
@@ -27,13 +49,19 @@ android {
         buildConfigField(
             "String",
             "SUPABASE_URL",
-            "\"${localProperties.getProperty("SUPABASE_URL")}\""
+            "\"$supabaseUrl\""
         )
 
         buildConfigField(
             "String",
             "SUPABASE_PUBLISHABLE_KEY",
-            "\"${localProperties.getProperty("SUPABASE_PUBLISHABLE_KEY")}\""
+            "\"$supabasePublishableKey\""
+        )
+
+        buildConfigField(
+            "String",
+            "GOOGLE_WEB_CLIENT_ID",
+            "\"${localProperties.getProperty("GOOGLE_WEB_CLIENT_ID", "")}\""
         )
     }
 
@@ -52,6 +80,7 @@ android {
 
     buildFeatures {
         buildConfig = true
+        compose = true
     }
 }
 
@@ -61,9 +90,18 @@ dependencies {
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.ui.tooling.preview)
+    debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
     // Supabase
     implementation(platform(libs.supabase.bom))
     implementation(libs.supabase.auth)
