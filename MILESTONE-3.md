@@ -14,11 +14,11 @@ The journey follows **API Contract v1.5** (`glass-squid-specs/Design/api/HAYAG_A
 
 | Concern | File | Summary |
 |---|---|---|
-| Activity & lifecycle wiring | `app/src/main/java/com/vsudcst/hayag/MainActivity.kt` | Creates the Ktor `HttpClient(Android)` (redirects disabled, 8s connect / 15s request timeouts), wires `HayagJourney` to `MainScreen`, observes Supabase `sessionStatus`, and closes the HTTP client in `onDestroy()`. |
+| Activity & lifecycle wiring | `app/src/main/java/com/vsudcst/hayag/MainActivity.kt`, `app/src/main/java/com/vsudcst/hayag/journey/HayagViewModel.kt` | `HayagViewModel` owns the Ktor `HttpClient(Android)` (redirects disabled, 8s connect / 15s request timeouts, closed in `onCleared()`), `HayagJourney`, `signInState`, and Supabase `sessionStatus` collection across configuration changes (e.g., screen rotation). `MainActivity` binds `CredentialManager` and renders `HayagTheme { MainScreen(...) }`. |
 | Journey state holder & business rules | `app/src/main/java/com/vsudcst/hayag/journey/HayagJourney.kt` | Implements `JourneyState` (`Loading`, `SigningOut`, `NeedsResolution`, `PendingMembership`, `Organizations`, `Selected`, `Failed`, `SignInRequired`) and `HayagJourney`: explicit `GET /api/auth/me` check before `POST /api/auth/session` resolution, single refresh-and-replay on 401 (clearing local session on a second 401 while preserving session on temporary refresh failures), full pagination validation (page/pageSize/count bounds, canonical UUID, non-blank name, duplicate rejection, discarding partial pages on failure), organization selection, reload, and sign-out. |
 | API client | `app/src/main/java/com/vsudcst/hayag/journey/HayagApi.kt` | Implements `FlaskHayagApi` against `GET /api/auth/me`, `POST /api/auth/session`, and `GET /api/organizations` using `Authorization: Bearer <supabase-access-token>` (no web proxy keys), envelope validation (`feedback.opCode == "OK"`), and status-to-`JourneyProblem` mapping (`401`, `403`, `404` on `/api/auth/me`, `409`, `429`/`5xx`, malformed responses, unconfigured base URL). |
 | Session adapter | `app/src/main/java/com/vsudcst/hayag/SupabaseClient.kt` | Implements `HayagSession`: exposes current access token, maps terminal `AuthRestException` codes during refresh to `SIGN_IN_REQUIRED`, clears local session storage, and performs local `signOut()` with guaranteed `clear()`. |
-| Compose UI & accessibility | `app/src/main/java/com/vsudcst/hayag/ui/MainScreen.kt` | Renders sign-in states plus `JourneyContent`: loading labels, `NeedsResolution` (*"Resolve account"*), `PendingMembership` (*"No organizations are available for your account yet."* + *"Check again"*), `Organizations` picker, `Selected` confirmation + *"Change organization"*, `Failed` safe messages + conditional *"Try again"* for transient/incomplete responses, `SignInRequired`, and *"Sign out"*. Adds vertical scroll, safe-drawing insets, `heading()` semantics on the app title, and `LiveRegionMode.Polite` on journey status messages. |
+| Branding, theme, Compose UI & accessibility | `app/src/main/java/com/vsudcst/hayag/ui/theme/Theme.kt`, `app/src/main/java/com/vsudcst/hayag/ui/MainScreen.kt`, `app/src/main/res/drawable/ic_hayag_mark.xml`, `ic_launcher_*.xml`, `res/values*/themes.xml` | Applies Hayag's Material 3 light/dark palette (Ocean Teal, Warm Sand, Slate from `glass-squid-web/assets/design/tokens.css`), vector receipt-beam logo and adaptive launcher icons, responsive max-width card layout (`widthIn(max = 460.dp)`), ≥48dp tap targets, selectable organization `OutlinedCard` rows, status/error banners, `heading()` semantics on `"Hayag"`, `LiveRegionMode.Polite` on status messages, and `contentDescription` on loading indicators. Removed unused `res/layout/activity_main.xml`. |
 | Build & debug network config | `app/build.gradle.kts`, `gradle/libs.versions.toml`, `app/src/debug/AndroidManifest.xml`, `app/src/debug/res/xml/debug_network_security.xml` | Adds validated `HAYAG_API_BASE_URL` from ignored `local.properties` (HTTPS-only in release; HTTPS or `http://127.0.0.1` / `http://10.0.2.2` in debug), `ktor-client-mock` test dependency, and debug-only cleartext network security config scoped strictly to `127.0.0.1` and `10.0.2.2`. |
 
 ### Corresponding backend and SQL artifacts
@@ -54,15 +54,20 @@ $env:ANDROID_SERIAL = "emulator-5554"
 .\gradlew.bat :app:connectedDebugAndroidTest
 ```
 - **Emulator run (`hayag_api35` AVD, Android 15 / API 35, `x86_64`, `google_apis_playstore`, headless WHPX):**
-  - **Result:** `BUILD SUCCESSFUL` — **7/7 tests executed and passed, 0 failures, 0 skipped** (`app/build/outputs/androidTest-results/connected/debug/TEST-hayag_api35(AVD) - 15.xml`).
+  - **Result:** `BUILD SUCCESSFUL` — **12/12 tests executed and passed, 0 failures, 0 skipped** (`app/build/outputs/androidTest-results/connected/debug/TEST-hayag_api35(AVD) - 15.xml`).
   - `ExampleInstrumentedTest`: `useAppContext` (1/1 passed).
-  - `MainScreenTest` (6/6 passed):
+  - `MainScreenTest` (11/11 passed):
     - `welcomeScreenShowsAppNameAndMessage`
     - `signingInShowsProgress`
     - `authenticatedStateChecksHayagAccess`
     - `cancelledStateOffersRetry`
     - `failureStateShowsSafeMessageAndRetry`
-    - `signedInUserResolvesAnAccountAndSelectsAnOrganization` *(primary Milestone 3 outcome: clicks "Sign in with Google" → waits for "Resolve account" → clicks "Resolve account" → selects "Hayag Test Organization" → verifies "Organization selected" and organization name displayed).*
+    - `pendingMembershipStateShowsEmptyMessageAndCheckAgain`
+    - `retryableJourneyFailureShowsTryAgainAndSignOut`
+    - `nonRetryableJourneyFailureHidesTryAgain`
+    - `signInRequiredStateOffersGoogleSignInWithoutSignOut`
+    - `accessibilitySemanticsExposeHeadingAndLiveRegion`
+    - `signedInUserResolvesAnAccountAndSelectsAndChangesOrganization` *(primary Milestone 3 outcome: signs in → resolves account → selects `"Hayag Test Organization"` → confirms `"Organization selected"` → clicks `"Change organization"` → selects `"CSIT Student Council"`).*
 - **Physical device check (Xiaomi Android 16 / SDK 36):**
   - Attempted `:app:connectedDebugAndroidTest` prior to the emulator run; installation of `app-debug-androidTest.apk` was blocked by HyperOS with `SecurityException` (`android.permission.INSTALL_GRANT_RUNTIME_PERMISSIONS`), resulting in 0 executed tests on that device. Recorded as a device-policy environment limitation, resolved for automated UI execution via the local Android 35 emulator.
 
@@ -93,7 +98,5 @@ Never commit `local.properties` or copy any secret/URL values into documentation
 ## Unresolved issues and remaining LT8 scope
 
 1. **Hosted database & deployment gate:** `v1.0.3.sql` (and `v1.0.2.sql`) are verified on a disposable local PostgreSQL 17.12 database only; they have not been approved for or applied to a hosted Supabase database, and live end-to-end Android ↔ hosted Flask ↔ hosted Supabase execution remains for Milestone 4 / deployment review.
-2. **Lifecycle recreation (`ViewModel`):** `HayagJourney` is currently owned by `MainActivity` rather than a lifecycle-surviving `ViewModel`, so a configuration change (e.g., screen rotation) recreates the activity and restarts the journey instead of preserving the selected organization. Flagged for Milestone 4 lifecycle verification/remediation.
-3. **Additional UI state assertions:** `MainScreenTest` verifies sign-in states and the primary resolution-to-selection journey; `PendingMembership`, `JourneyState.Failed`, and `SignInRequired` business rules are covered in `HayagJourneyTest` (unit), and additional Compose UI assertions can be added during Milestone 4 QC.
-4. **School-domain policy & remaining product modules:** `allowed_school_email_domains` remains deferred per `v1.0.2.sql`; `POST /api/organizations` remains a stub; and broader product modules (categories, transactions, receipts, dashboard, fines) are outside the LT8 Milestone 3 vertical slice.
-5. **Milestone 4 & Milestone 5 remaining:** Min-SDK (API 26) + target-API + small/large screen profile testing, live network/failure/lifecycle QC evidence (Milestone 4), and release keystore setup, dynamic `signingConfigs`, signed `app-release.aab`, SHA-256 checksum, release notes, and submission email (Milestone 5) have not started.
+2. **School-domain policy & remaining product modules:** `allowed_school_email_domains` remains deferred per `v1.0.2.sql`; `POST /api/organizations` remains a stub; and broader product modules (categories, transactions, receipts, dashboard, fines) are outside the LT8 Milestone 3 vertical slice.
+3. **Milestone 4 & Milestone 5 remaining:** Min-SDK (API 26) + target-API + small/large screen profile testing, live network/failure/rotation verification (Milestone 4), and release keystore setup, dynamic `signingConfigs`, signed `app-release.aab`, SHA-256 checksum, release notes, and submission email (Milestone 5) have not started.
