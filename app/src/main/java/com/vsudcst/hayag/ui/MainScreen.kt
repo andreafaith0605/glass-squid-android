@@ -3,35 +3,31 @@ package com.vsudcst.hayag.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -40,8 +36,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.vsudcst.hayag.R
 import com.vsudcst.hayag.journey.JourneyProblem
@@ -72,67 +70,26 @@ fun MainScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 28.dp),
-            contentAlignment = Alignment.Center,
+        Column(
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                BrandHeader()
-
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
-                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+            BrandHeader()
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            // Start at the heading after leaving a scrolled organization list.
+            key(signInState::class, journeyState::class) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .widthIn(max = 960.dp)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 22.dp, vertical = 32.dp),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        when (val state = signInState) {
-                            SignInState.Ready -> {
-                                Text(
-                                    text = "Welcome to Hayag!",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    textAlign = TextAlign.Center,
-                                )
-                                Text(
-                                    text = "Sign in with your Google account to access your organization workspace.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                PrimaryActionButton(
-                                    label = "Sign in with Google",
-                                    onClick = onGoogleSignIn,
-                                )
-                            }
-                            SignInState.LoadingSession -> LoadingBlock(
-                                label = "Restoring session",
-                                progressDescription = "Restoring session",
-                            )
-                            SignInState.SigningIn -> LoadingBlock(
-                                label = "Signing in with Google",
-                                progressDescription = "Signing in",
-                            )
-                            SignInState.Authenticated -> JourneyContent(
+                    val narrow = Modifier.widthIn(max = 540.dp).fillMaxWidth().align(Alignment.TopCenter)
+                    if (signInState == SignInState.Authenticated) {
+                        Column(narrow, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                            Eyebrow("Organization access")
+                            JourneyContent(
                                 state = journeyState,
                                 onGoogleSignIn = onGoogleSignIn,
                                 onResolve = onResolve,
@@ -141,26 +98,19 @@ fun MainScreen(
                                 onReloadOrganizations = onReloadOrganizations,
                                 onSignOut = onSignOut,
                             )
-                            SignInState.Cancelled -> {
-                                StatusBanner(
-                                    message = "Sign-in was cancelled.",
-                                    isError = false,
-                                )
-                                PrimaryActionButton(
-                                    label = "Try again",
-                                    onClick = onGoogleSignIn,
-                                )
-                            }
-                            is SignInState.Failed -> {
-                                StatusBanner(
-                                    message = state.message,
-                                    isError = true,
-                                )
-                                PrimaryActionButton(
-                                    label = "Try again",
-                                    onClick = onGoogleSignIn,
-                                )
-                            }
+                        }
+                    } else if (maxWidth >= 730.dp) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(36.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Welcome(signInState, onGoogleSignIn, true, Modifier.weight(1f))
+                            DashboardPreview(Modifier.weight(1.1f))
+                        }
+                    } else {
+                        Column(narrow, verticalArrangement = Arrangement.spacedBy(32.dp)) {
+                            Welcome(signInState, onGoogleSignIn, false)
+                            DashboardPreview()
                         }
                     }
                 }
@@ -171,28 +121,119 @@ fun MainScreen(
 
 @Composable
 private fun BrandHeader() {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    Row(
+        modifier = Modifier.widthIn(max = 960.dp).fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
-            painter = painterResource(id = R.drawable.ic_hayag_mark),
+            painter = painterResource(R.drawable.ic_hayag_mark),
             contentDescription = null,
-            modifier = Modifier.size(64.dp),
+            modifier = Modifier.size(37.dp),
         )
         Text(
             text = "Hayag",
             modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.ExtraBold,
+        )
+    }
+}
+
+@Composable
+private fun Eyebrow(label: String) {
+    Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun Welcome(
+    state: SignInState,
+    onGoogleSignIn: () -> Unit,
+    wide: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Eyebrow("Student organization finances")
+        Text(
+            text = buildAnnotatedString {
+                append("Where do your ")
+                withStyle(SpanStyle(color = accent)) { append("student funds") }
+                append(" go?")
+            },
+            style = if (wide) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displaySmall,
+            modifier = Modifier.semantics { heading() },
         )
         Text(
-            text = "Transparent student organization finances",
-            style = MaterialTheme.typography.bodyMedium,
+            text = "Sign in with Google to find your student organizations and choose which one to open.",
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(bottom = 8.dp),
         )
+        when (state) {
+            SignInState.Ready -> PrimaryActionButton("Sign in with Google", onGoogleSignIn)
+            SignInState.LoadingSession -> LoadingBlock("Restoring session", "Restoring session")
+            SignInState.SigningIn -> LoadingBlock("Signing in with Google", "Signing in")
+            SignInState.Cancelled, is SignInState.Failed -> {
+                StatusBanner(
+                    message = if (state is SignInState.Failed) state.message else "Sign-in was cancelled.",
+                    isError = state is SignInState.Failed,
+                )
+                PrimaryActionButton("Try again", onGoogleSignIn)
+            }
+            SignInState.Authenticated -> Unit
+        }
+    }
+}
+
+// Only the signed-out landing page shows the website's masked examples.
+@Composable
+private fun DashboardPreview(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceVariant,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        shadowElevation = 3.dp,
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Member dashboard preview", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
+            Surface(shape = MaterialTheme.shapes.medium, color = colors.tertiary) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+                    for (label in listOf("Fund balance", "Verified expenses")) {
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(label, style = MaterialTheme.typography.bodySmall)
+                            Text("₱ ••••", style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                }
+            }
+            Text("Example transactions", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.outlineVariant),
+            ) {
+                Column {
+                    PreviewEntry("Outreach transport", "Pending", colors.onSecondaryContainer)
+                    HorizontalDivider(color = colors.outlineVariant)
+                    PreviewEntry("Workshop materials", "Verified", colors.primary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewEntry(name: String, status: String, color: androidx.compose.ui.graphics.Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+        Text(status, color = color, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -218,13 +259,12 @@ private fun JourneyContent(
         JourneyState.NeedsResolution -> {
             JourneyMessage(
                 message = "Your Google account isn’t linked to Hayag yet.",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.headlineSmall,
             )
             Text(
                 text = "Link your verified Google account to check your organization memberships.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
             )
             PrimaryActionButton(
                 label = "Resolve account",
@@ -234,12 +274,11 @@ private fun JourneyContent(
         JourneyState.PendingMembership -> {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.secondaryContainer,
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     JourneyMessage(
@@ -251,7 +290,6 @@ private fun JourneyContent(
                         text = "Ask an organization officer or administrator to add your account, then check again.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -263,7 +301,7 @@ private fun JourneyContent(
         is JourneyState.Organizations -> {
             JourneyMessage(
                 message = if (state.items.size == 1) "Confirm your organization" else "Choose an organization",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.headlineSmall,
             )
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -275,10 +313,10 @@ private fun JourneyContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         colors = CardDefaults.outlinedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
                         ),
                     ) {
                         Row(
@@ -293,10 +331,10 @@ private fun JourneyContent(
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).padding(end = 12.dp),
                             )
                             Text(
-                                text = "Select",
+                                text = "Select →",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -307,38 +345,24 @@ private fun JourneyContent(
         }
         is JourneyState.Selected -> {
             Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.tertiary,
             ) {
-                JourneyMessage(
-                    message = "Organization selected",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                )
+                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    JourneyMessage(
+                        message = "Organization selected",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onTertiary,
+                    )
+                    Text(
+                        text = state.organization.name,
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
             }
-            Text(
-                text = state.organization.name,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = "Your active workspace is ready for this organization.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            OutlinedButton(
-                onClick = onReloadOrganizations,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-                shape = RoundedCornerShape(12.dp),
-            ) {
-                Text("Change organization")
-            }
+            PrimaryActionButton("Change organization", onReloadOrganizations)
         }
         is JourneyState.Failed -> {
             val message = when (state.problem) {
@@ -359,7 +383,7 @@ private fun JourneyContent(
         JourneyState.SignInRequired -> {
             JourneyMessage(
                 message = "Sign in to continue.",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.headlineSmall,
             )
             PrimaryActionButton(
                 label = "Sign in with Google",
@@ -389,7 +413,7 @@ private fun PrimaryActionButton(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.small,
     ) {
         Text(text = label, style = MaterialTheme.typography.labelLarge)
     }
@@ -436,7 +460,7 @@ private fun StatusBanner(
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = containerColor,
     ) {
         JourneyMessage(
@@ -460,6 +484,5 @@ private fun JourneyMessage(
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
         style = style,
         color = color,
-        textAlign = TextAlign.Center,
     )
 }

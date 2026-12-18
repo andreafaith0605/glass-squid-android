@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="hayag_primary_light">#FF0D9488</color>
+    <color name="hayag_primary_light">#FF0F766E</color>
     <color name="hayag_primary_dark">#FF2DD4BF</color>
-    <color name="hayag_background_light">#FFF8FAFC</color>
+    <color name="hayag_background_light">#FFFFFFFF</color>
     <color name="hayag_background_dark">#FF020617</color>
 </resources>

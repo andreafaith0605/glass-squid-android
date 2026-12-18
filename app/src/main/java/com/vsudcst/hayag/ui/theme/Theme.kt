@@ -1,18 +1,25 @@
 package com.vsudcst.hayag.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 // Design tokens aligned with glass-squid-web/assets/design/tokens.css
 private val OceanTeal50 = Color(0xFFF0FDFA)
 private val OceanTeal100 = Color(0xFFCCFBF1)
-private val OceanTeal300 = Color(0xFF5EEAD4)
 private val OceanTeal400 = Color(0xFF2DD4BF)
-private val OceanTeal600 = Color(0xFF0D9488)
+private val OceanTeal700 = Color(0xFF0F766E)
 private val OceanTeal800 = Color(0xFF115E59)
 private val OceanTeal950 = Color(0xFF042F2E)
 private val DashboardTeal = Color(0xFF075B58)
@@ -24,7 +31,6 @@ private val WarmSand800 = Color(0xFF7F461F)
 private val WarmSand950 = Color(0xFF371D0D)
 
 private val Slate50 = Color(0xFFF8FAFC)
-private val Slate100 = Color(0xFFF1F5F9)
 private val Slate200 = Color(0xFFE2E8F0)
 private val Slate300 = Color(0xFFCBD5E1)
 private val Slate600 = Color(0xFF475569)
@@ -39,7 +45,7 @@ private val ErrorRedDark = Color(0xFF7F1D1D)
 private val ErrorRedSoft = Color(0xFFF87171)
 
 private val HayagLightColorScheme = lightColorScheme(
-    primary = OceanTeal600,
+    primary = OceanTeal700,
     onPrimary = Color.White,
     primaryContainer = OceanTeal100,
     onPrimaryContainer = OceanTeal950,
@@ -51,11 +57,11 @@ private val HayagLightColorScheme = lightColorScheme(
     onTertiary = Color.White,
     tertiaryContainer = OceanTeal50,
     onTertiaryContainer = OceanTeal950,
-    background = Slate50,
+    background = Color.White,
     onBackground = Slate900,
     surface = Color.White,
     onSurface = Slate900,
-    surfaceVariant = Slate100,
+    surfaceVariant = Slate50,
     onSurfaceVariant = Slate600,
     outline = Slate300,
     outlineVariant = Slate200,
@@ -74,8 +80,10 @@ private val HayagDarkColorScheme = darkColorScheme(
     onSecondary = WarmSand950,
     secondaryContainer = WarmSand800,
     onSecondaryContainer = WarmSand100,
-    tertiary = OceanTeal300,
-    onTertiary = OceanTeal950,
+    tertiary = DashboardTeal,
+    onTertiary = Color.White,
+    tertiaryContainer = DashboardTeal,
+    onTertiaryContainer = OceanTeal50,
     background = Slate950,
     onBackground = Slate50,
     surface = Slate900,
@@ -90,6 +98,40 @@ private val HayagDarkColorScheme = darkColorScheme(
     onErrorContainer = ErrorRedLight,
 )
 
+private val HayagTypography = Typography(
+    displayMedium = TextStyle(
+        fontWeight = FontWeight.Bold,
+        fontSize = 52.sp,
+        lineHeight = 59.sp,
+        lineBreak = LineBreak.Heading,
+        letterSpacing = (-1.8).sp,
+    ),
+    displaySmall = TextStyle(
+        fontWeight = FontWeight.Bold,
+        fontSize = 38.sp,
+        lineHeight = 44.sp,
+        lineBreak = LineBreak.Heading,
+        letterSpacing = (-1.3).sp,
+    ),
+    headlineSmall = TextStyle(
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.6).sp,
+    ),
+    titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp),
+    titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 23.sp),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
+    labelLarge = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
+)
+
+private val HayagShapes = Shapes(
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(8.dp),
+    large = RoundedCornerShape(12.dp),
+)
+
 @Composable
 fun HayagTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -98,6 +140,8 @@ fun HayagTheme(
     val colorScheme = if (darkTheme) HayagDarkColorScheme else HayagLightColorScheme
     MaterialTheme(
         colorScheme = colorScheme,
+        typography = HayagTypography,
+        shapes = HayagShapes,
         content = content,
     )
 }
