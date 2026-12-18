@@ -36,6 +36,17 @@ require(parsedHayagApiUrl == null || (
         )
 )) { "HAYAG_API_BASE_URL must be an HTTPS origin or a local Android debug origin." }
 
+val secureApiUrl = hayagApiUrl.takeIf { parsedHayagApiUrl?.scheme == "https" }.orEmpty()
+val releaseStorePath = System.getenv("HAYAG_RELEASE_STORE_FILE")?.trim()?.takeIf(String::isNotEmpty)
+    ?: localProperties.getProperty("RELEASE_STORE_FILE", "android/app/release-key.p12").trim()
+val releaseStoreFile = rootProject.file(releaseStorePath)
+val releaseStorePassword = System.getenv("HAYAG_RELEASE_STORE_PASSWORD")?.trim()
+    ?: localProperties.getProperty("RELEASE_STORE_PASSWORD", "").trim()
+val releaseKeyPassword = System.getenv("HAYAG_RELEASE_KEY_PASSWORD")?.trim()
+    ?: localProperties.getProperty("RELEASE_KEY_PASSWORD", "").trim()
+val releaseKeyAlias = System.getenv("HAYAG_RELEASE_KEY_ALIAS")?.trim()?.takeIf(String::isNotEmpty)
+    ?: localProperties.getProperty("RELEASE_KEY_ALIAS", "release").trim()
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.serialization)
@@ -74,8 +85,16 @@ android {
             "GOOGLE_WEB_CLIENT_ID",
             "\"${localProperties.getProperty("GOOGLE_WEB_CLIENT_ID", "")}\""
         )
-        val secureApiUrl = hayagApiUrl.takeIf { parsedHayagApiUrl?.scheme == "https" }.orEmpty()
         buildConfigField("String", "HAYAG_API_BASE_URL", "\"$secureApiUrl\"")
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = releaseStoreFile
+            storePassword = releaseStorePassword
+            keyPassword = releaseKeyPassword
+            keyAlias = releaseKeyAlias
+        }
     }
 
     buildTypes {
@@ -83,6 +102,7 @@ android {
             buildConfigField("String", "HAYAG_API_BASE_URL", "\"$hayagApiUrl\"")
         }
         release {
+            signingConfig = signingConfigs.getByName("release")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")

@@ -13,3 +13,16 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Release signing keys, certificates, and credentials (never commit)
+/android/app/
+*.p12
+*.jks
+*.keystore
+*.pem
+keystore.properties
+signing.properties
+
+# Local release bundle outputs
+/app/release/
+*.aab
