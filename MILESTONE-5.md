@@ -44,13 +44,13 @@ Command:
 |---|---|
 | Build result | `BUILD SUCCESSFUL` (`:app:lintVitalRelease`, `:app:minifyReleaseWithR8`, `:app:packageReleaseBundle`, `:app:signReleaseBundle`, `:app:bundleRelease`) |
 | AAB output path | `app/build/outputs/bundle/release/app-release.aab` |
-| File size | `8,056,257` bytes (~7.68 MiB) |
-| **AAB SHA-256 checksum** | `1C3BB87D29F4BE7E65DB06334713AF2433140E982B3270EF04FD6220EA10DB1C` |
+| File size | `8,056,309` bytes (~7.68 MiB) |
+| **AAB SHA-256 checksum** | `8AD3B1F6E9B493544F5FFDD4884AB8C5478CE4F55D67D0CA093C795954D12636` |
 | Signature verification (`jarsigner -verify -certs`) | `jar verified.` (self-signed upload certificate; expected for Play App Signing upload keys) |
 
 ## Release notes — Hayag v1.0 (`versionCode 1`)
 
-- **Google Sign-In & Supabase Session Persistence:** Credential Manager sign-in with Google ID-token exchange, safe error categorization, session restoration, single-refresh 401 replay, and local sign-out.
+- **Google Sign-In & Supabase Session Persistence:** Credential Manager explicit button sign-in (`GetSignInWithGoogleOption`) with Google ID-token exchange, safe error categorization, session restoration, single-refresh 401 replay, and local sign-out.
 - **Authorized Account Resolution & Organization Selection:** Implements API Contract v1.5 (`GET /api/auth/me`, explicit `POST /api/auth/session`, paginated `GET /api/organizations`) with loading, empty (`PendingMembership`), invalid/conflict/denied, retry, and accessibility states.
 - **Hayag Branding & Material 3 UI:** Ocean Teal / Warm Sand / Slate light and dark themes aligned with the Hayag web design system, Hayag vector logo and adaptive launcher icons, responsive card layout, and ≥48dp tap targets.
 - **Reliability & Security Hardening (Milestone 4):** `HayagViewModel` preserves sign-in and organization state across configuration changes, `android:allowBackup="false"` plus explicit backup/device-transfer exclusions protect persisted auth storage, and release builds enforce HTTPS-only `HAYAG_API_BASE_URL`.

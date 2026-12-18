@@ -14,7 +14,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.lifecycleScope
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.vsudcst.hayag.journey.HayagViewModel
@@ -62,10 +62,8 @@ class MainActivity : AppCompatActivity() {
             authStage = AuthStage.CREDENTIAL_MANAGER
             try {
                 val rawNonce = createNonce()
-                val googleOption = GetGoogleIdOption.Builder()
-                    .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                val googleOption = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID)
                     .setNonce(sha256(rawNonce))
-                    .setFilterByAuthorizedAccounts(false)
                     .build()
                 val request = GetCredentialRequest.Builder()
                     .addCredentialOption(googleOption)
@@ -107,7 +105,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: NoCredentialException) {
                 logAuthFailure(AuthStage.CREDENTIAL_MANAGER, e, "no_google_credential")
                 viewModel.onGoogleSignInFailed(
-                    "No Google account is available on this device. Add a Google account in device settings and try again."
+                    "No Google sign-in account was returned. Confirm a Google account is signed in on this device and authorized for this build."
                 )
             } catch (e: GetCredentialException) {
                 logAuthFailure(AuthStage.CREDENTIAL_MANAGER, e, "credential_request_failed")
