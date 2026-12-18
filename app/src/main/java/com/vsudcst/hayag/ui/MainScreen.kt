@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -17,11 +19,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -41,7 +43,12 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.vsudcst.hayag.R
+import com.vsudcst.hayag.demo.DemoActionResult
+import com.vsudcst.hayag.demo.OrgWorkspace
+import com.vsudcst.hayag.demo.OrganizationSummary
+import com.vsudcst.hayag.journey.DemoFeedback
 import com.vsudcst.hayag.journey.JourneyProblem
 import com.vsudcst.hayag.journey.JourneyState
 import com.vsudcst.hayag.journey.Organization
@@ -55,6 +62,27 @@ sealed interface SignInState {
     data class Failed(val message: String) : SignInState
 }
 
+data class WorkspaceActions(
+    val onRecordTransaction: (
+        orgUuid: String,
+        income: Boolean,
+        description: String,
+        category: String,
+        payee: String,
+        amountCentavos: Long,
+        receiptNumber: String,
+        receiptIssuer: String,
+        onComplete: (DemoActionResult) -> Unit,
+    ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    val onVerifyTransaction: (orgUuid: String, txId: String, onComplete: (DemoActionResult) -> Unit) -> Unit = { _, _, _ -> },
+    val onRejectTransaction: (orgUuid: String, txId: String, reason: String, onComplete: (DemoActionResult) -> Unit) -> Unit = { _, _, _, _ -> },
+    val onVoidTransaction: (orgUuid: String, txId: String, reason: String, onComplete: (DemoActionResult) -> Unit) -> Unit = { _, _, _, _ -> },
+    val onRecordFine: (orgUuid: String, member: String, reason: String, amountCentavos: Long, onComplete: (DemoActionResult) -> Unit) -> Unit = { _, _, _, _, _ -> },
+    val onMarkFinePaid: (orgUuid: String, fineId: String, onComplete: (DemoActionResult) -> Unit) -> Unit = { _, _, _ -> },
+    val onResetDemoData: () -> Unit = {},
+    val onDismissFeedback: () -> Unit = {},
+)
+
 @Composable
 fun MainScreen(
     signInState: SignInState = SignInState.Ready,
@@ -65,36 +93,59 @@ fun MainScreen(
     onSelectOrganization: (Organization) -> Unit = {},
     onReloadOrganizations: () -> Unit = {},
     onSignOut: () -> Unit = {},
+    organizationSummaries: List<OrganizationSummary> = emptyList(),
+    activeWorkspace: OrgWorkspace? = null,
+    feedback: DemoFeedback? = null,
+    workspaceActions: WorkspaceActions = WorkspaceActions(),
 ) {
+    if (signInState == SignInState.Authenticated &&
+        (journeyState is JourneyState.Organizations || journeyState is JourneyState.Selected)
+    ) {
+        Workspace(
+            state = journeyState,
+            summaries = organizationSummaries,
+            activeWorkspace = activeWorkspace,
+            feedback = feedback,
+            select = onSelectOrganization,
+            switch = onReloadOrganizations,
+            signOut = onSignOut,
+            refresh = onRetry,
+            actions = workspaceActions,
+        )
+        return
+    }
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = HayagPalette.Surface,
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { innerPadding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             BrandHeader()
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            // Start at the heading after leaving a scrolled organization list.
+            HorizontalDivider(color = HayagPalette.Border)
             key(signInState::class, journeyState::class) {
                 BoxWithConstraints(
                     modifier = Modifier
-                        .widthIn(max = 960.dp)
+                        .widthIn(max = 920.dp)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 22.dp, vertical = 32.dp),
+                        .padding(horizontal = 20.dp, vertical = 28.dp),
                 ) {
-                    val narrow = Modifier.widthIn(max = 540.dp).fillMaxWidth().align(Alignment.TopCenter)
+                    val narrow = Modifier
+                        .widthIn(max = 500.dp)
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
                     if (signInState == SignInState.Authenticated) {
-                        Column(narrow, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Column(narrow, verticalArrangement = Arrangement.spacedBy(18.dp)) {
                             Eyebrow("Organization access")
                             JourneyContent(
                                 state = journeyState,
                                 onGoogleSignIn = onGoogleSignIn,
                                 onResolve = onResolve,
                                 onRetry = onRetry,
-                                onSelectOrganization = onSelectOrganization,
                                 onReloadOrganizations = onReloadOrganizations,
                                 onSignOut = onSignOut,
                             )
@@ -104,13 +155,14 @@ fun MainScreen(
                             horizontalArrangement = Arrangement.spacedBy(36.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Welcome(signInState, onGoogleSignIn, true, Modifier.weight(1f))
-                            DashboardPreview(Modifier.weight(1.1f))
+                            Welcome(signInState, onGoogleSignIn, wide = true, modifier = Modifier.weight(1f))
+                            LedgerSnapshotPreview(Modifier.weight(1f))
                         }
                     } else {
-                        Column(narrow, verticalArrangement = Arrangement.spacedBy(32.dp)) {
-                            Welcome(signInState, onGoogleSignIn, false)
-                            DashboardPreview()
+                        Column(narrow, verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                            WelcomeHeadline(wide = false)
+                            LedgerSnapshotPreview()
+                            SignInActionBlock(signInState, onGoogleSignIn)
                         }
                     }
                 }
@@ -120,29 +172,48 @@ fun MainScreen(
 }
 
 @Composable
-private fun BrandHeader() {
+internal fun BrandHeader(trailing: (@Composable () -> Unit)? = null) {
     Row(
-        modifier = Modifier.widthIn(max = 960.dp).fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .widthIn(max = 920.dp)
+            .fillMaxWidth()
+            .height(58.dp)
+            .padding(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(
-            painter = painterResource(R.drawable.ic_hayag_mark),
-            contentDescription = null,
-            modifier = Modifier.size(37.dp),
-        )
-        Text(
-            text = "Hayag",
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.ExtraBold,
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_hayag_mark),
+                contentDescription = null,
+                modifier = Modifier.size(30.dp),
+            )
+            Text(
+                text = "Hayag",
+                modifier = Modifier.semantics { heading() },
+                fontSize = 20.sp,
+                lineHeight = 24.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.5).sp,
+                color = HayagPalette.Ink,
+            )
+        }
+        trailing?.invoke()
     }
 }
 
 @Composable
 private fun Eyebrow(label: String) {
-    Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    Text(
+        text = label,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = HayagPalette.Teal,
+    )
 }
 
 @Composable
@@ -152,24 +223,44 @@ private fun Welcome(
     wide: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        WelcomeHeadline(wide = wide)
+        SignInActionBlock(state, onGoogleSignIn)
+    }
+}
+
+@Composable
+private fun WelcomeHeadline(wide: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Eyebrow("Student organization finances")
         Text(
             text = buildAnnotatedString {
                 append("Where do your ")
-                withStyle(SpanStyle(color = accent)) { append("student funds") }
+                withStyle(SpanStyle(color = HayagPalette.Teal)) { append("student funds") }
                 append(" go?")
             },
-            style = if (wide) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displaySmall,
+            fontSize = if (wide) 40.sp else 30.sp,
+            lineHeight = if (wide) 46.sp else 36.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.9).sp,
+            color = HayagPalette.Ink,
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            text = "Sign in with Google to find your student organizations and choose which one to open.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 8.dp),
+            text = "Track organization budgets, expenses, and receipts in one simple place.",
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
+            color = HayagPalette.InkSecondary,
         )
+    }
+}
+
+@Composable
+private fun SignInActionBlock(
+    state: SignInState,
+    onGoogleSignIn: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (state) {
             SignInState.Ready -> PrimaryActionButton("Sign in with Google", onGoogleSignIn)
             SignInState.LoadingSession -> LoadingBlock("Restoring session", "Restoring session")
@@ -183,57 +274,65 @@ private fun Welcome(
             }
             SignInState.Authenticated -> Unit
         }
+        if (state == SignInState.Ready || state == SignInState.Cancelled || state is SignInState.Failed) {
+            Text(
+                text = "Sign in with your Google account to explore sample organizations.",
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = HayagPalette.InkMuted,
+            )
+        }
     }
 }
 
-// Only the signed-out landing page shows the website's masked examples.
 @Composable
-private fun DashboardPreview(modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = colors.surfaceVariant,
-        border = BorderStroke(1.dp, colors.outlineVariant),
-        shadowElevation = 3.dp,
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Member dashboard preview", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
-            Surface(shape = MaterialTheme.shapes.medium, color = colors.tertiary) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
-                    for (label in listOf("Fund balance", "Verified expenses")) {
-                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                            Text(label, style = MaterialTheme.typography.bodySmall)
-                            Text("₱ ••••", style = MaterialTheme.typography.titleLarge)
-                        }
+private fun LedgerSnapshotPreview(modifier: Modifier = Modifier) {
+    LedgerPanel(modifier = modifier, color = HayagPalette.Canvas) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = ControlRadius,
+                color = HayagPalette.LedgerTeal,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Fund balance", fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f))
+                        TabularText("₱ ••••••", fontSize = 18.sp, color = Color.White)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Verified expenses", fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f))
+                        TabularText("₱ ••••••", fontSize = 18.sp, color = Color.White)
                     }
                 }
             }
-            Text("Example transactions", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.outlineVariant),
-            ) {
-                Column {
-                    PreviewEntry("Outreach transport", "Pending", colors.onSecondaryContainer)
-                    HorizontalDivider(color = colors.outlineVariant)
-                    PreviewEntry("Workshop materials", "Verified", colors.primary)
-                }
+            LedgerPanel(color = HayagPalette.Surface) {
+                PreviewEntry("Intramurals Water & Ice", "Intramurals · OR-4821", "Pending", HayagPalette.PendingInk)
+                HorizontalDivider(color = HayagPalette.Border)
+                PreviewEntry("Organization Shirts Printing", "Merchandise · OR-4765", "Verified", HayagPalette.Teal)
             }
         }
     }
 }
 
 @Composable
-private fun PreviewEntry(name: String, status: String, color: androidx.compose.ui.graphics.Color) {
+private fun PreviewEntry(title: String, meta: String, status: String, statusTint: Color) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-        Text(status, color = color, style = MaterialTheme.typography.labelMedium)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = HayagPalette.Ink)
+            Text(meta, fontSize = 12.sp, color = HayagPalette.InkMuted)
+        }
+        Text(status, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = statusTint)
     }
 }
 
@@ -243,7 +342,6 @@ private fun JourneyContent(
     onGoogleSignIn: () -> Unit,
     onResolve: () -> Unit,
     onRetry: () -> Unit,
-    onSelectOrganization: (Organization) -> Unit,
     onReloadOrganizations: () -> Unit,
     onSignOut: () -> Unit,
 ) {
@@ -264,18 +362,16 @@ private fun JourneyContent(
             Text(
                 text = "Link your verified Google account to check your organization memberships.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = HayagPalette.InkSecondary,
             )
-            PrimaryActionButton(
-                label = "Resolve account",
-                onClick = onResolve,
-            )
+            PrimaryActionButton(label = "Resolve account", onClick = onResolve)
         }
         JourneyState.PendingMembership -> {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = ControlRadius,
+                color = HayagPalette.PendingBg,
+                border = BorderStroke(1.dp, HayagPalette.PendingInk.copy(alpha = 0.2f)),
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -284,88 +380,22 @@ private fun JourneyContent(
                     JourneyMessage(
                         message = "No organizations are available for your account yet.",
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = HayagPalette.PendingInk,
                     )
                     Text(
                         text = "Ask an organization officer or administrator to add your account, then check again.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = HayagPalette.InkSecondary,
                     )
                 }
             }
-            PrimaryActionButton(
-                label = "Check again",
-                onClick = onReloadOrganizations,
-            )
+            PrimaryActionButton(label = "Check again", onClick = onReloadOrganizations)
         }
-        is JourneyState.Organizations -> {
-            JourneyMessage(
-                message = if (state.items.size == 1) "Confirm your organization" else "Choose an organization",
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                for (organization in state.items) {
-                    OutlinedCard(
-                        onClick = { onSelectOrganization(organization) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp),
-                        shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        colors = CardDefaults.outlinedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        ),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = organization.name,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f).padding(end = 12.dp),
-                            )
-                            Text(
-                                text = "Select →",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        is JourneyState.Selected -> {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.tertiary,
-            ) {
-                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    JourneyMessage(
-                        message = "Organization selected",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onTertiary,
-                    )
-                    Text(
-                        text = state.organization.name,
-                        style = MaterialTheme.typography.headlineSmall,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                }
-            }
-            PrimaryActionButton("Change organization", onReloadOrganizations)
-        }
+        is JourneyState.Organizations, is JourneyState.Selected -> return
         is JourneyState.Failed -> {
             val message = when (state.problem) {
+                JourneyProblem.UNAUTHORIZED_TESTER ->
+                    "Your account is not authorized to access the application during the testing phase."
                 JourneyProblem.ACCESS_DENIED -> "Hayag couldn’t grant access. Check that your Google email is verified."
                 JourneyProblem.IDENTITY_CONFLICT -> "This account couldn’t be linked. Ask your Hayag administrator for help."
                 JourneyProblem.NOT_CONFIGURED -> "The Hayag server is not configured on this build."
@@ -374,10 +404,7 @@ private fun JourneyContent(
             }
             StatusBanner(message = message, isError = true)
             if (state.problem in setOf(JourneyProblem.UNAVAILABLE, JourneyProblem.INVALID_RESPONSE)) {
-                PrimaryActionButton(
-                    label = "Try again",
-                    onClick = onRetry,
-                )
+                PrimaryActionButton(label = "Try again", onClick = onRetry)
             }
         }
         JourneyState.SignInRequired -> {
@@ -385,89 +412,90 @@ private fun JourneyContent(
                 message = "Sign in to continue.",
                 style = MaterialTheme.typography.headlineSmall,
             )
-            PrimaryActionButton(
-                label = "Sign in with Google",
-                onClick = onGoogleSignIn,
-            )
+            PrimaryActionButton(label = "Sign in with Google", onClick = onGoogleSignIn)
         }
     }
 
     if (state !in setOf(JourneyState.SignInRequired, JourneyState.SigningOut) && state !is JourneyState.Loading) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(Modifier.height(4.dp))
+        HorizontalDivider(color = HayagPalette.Border)
         TextButton(
             onClick = onSignOut,
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
-            Text("Sign out")
+            Text("Sign out", color = HayagPalette.InkSecondary)
         }
     }
 }
 
 @Composable
-private fun PrimaryActionButton(
+internal fun PrimaryActionButton(
     label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Button(
         onClick = onClick,
-        modifier = Modifier
+        enabled = enabled,
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp),
-        shape = MaterialTheme.shapes.small,
+        shape = ControlRadius,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = HayagPalette.Teal,
+            contentColor = Color.White,
+        ),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
     ) {
-        Text(text = label, style = MaterialTheme.typography.labelLarge)
+        Text(text = label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun LoadingBlock(
+internal fun LoadingBlock(
     label: String,
     progressDescription: String,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp),
+            .padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         CircularProgressIndicator(
             modifier = Modifier.semantics { contentDescription = progressDescription },
-            color = MaterialTheme.colorScheme.primary,
+            color = HayagPalette.Teal,
+            strokeWidth = 2.5.dp,
         )
         JourneyMessage(
             message = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = HayagPalette.InkSecondary,
         )
     }
 }
 
 @Composable
-private fun StatusBanner(
+internal fun StatusBanner(
     message: String,
     isError: Boolean,
 ) {
-    val containerColor = if (isError) {
-        MaterialTheme.colorScheme.errorContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant
-    }
-    val contentColor = if (isError) {
-        MaterialTheme.colorScheme.onErrorContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val containerColor = if (isError) HayagPalette.DangerBg else HayagPalette.Canvas
+    val contentColor = if (isError) HayagPalette.Danger else HayagPalette.InkSecondary
+    val borderColor = if (isError) HayagPalette.Danger.copy(alpha = 0.25f) else HayagPalette.Border
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = ControlRadius,
         color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
     ) {
         JourneyMessage(
             message = message,
             style = MaterialTheme.typography.bodyMedium,
             color = contentColor,
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(14.dp),
         )
     }
 }
@@ -477,7 +505,7 @@ private fun JourneyMessage(
     message: String,
     modifier: Modifier = Modifier,
     style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyMedium,
-    color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+    color: Color = HayagPalette.Ink,
 ) {
     Text(
         text = message,

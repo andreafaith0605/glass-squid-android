@@ -63,8 +63,8 @@ android {
         applicationId = "com.vsudcst.hayag"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 4
+        versionName = "1.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -105,7 +105,9 @@ android {
             signingConfig = signingConfigs.getByName("release")
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                // Exclude kotlin.** so R8 does not repackage Kotlin stdlib facade subclasses
+                // (e.g. StringsKt__StringBuilderKt) away from package-private superclasses.
+                packageScope = setOf("androidx.**", "kotlinx.**")
             }
         }
     }

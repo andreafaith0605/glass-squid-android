@@ -3,6 +3,7 @@ package com.vsudcst.hayag
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
@@ -19,6 +20,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.vsudcst.hayag.journey.HayagViewModel
 import com.vsudcst.hayag.ui.MainScreen
+import com.vsudcst.hayag.ui.WorkspaceActions
 import com.vsudcst.hayag.ui.theme.HayagTheme
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -37,11 +39,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val bars = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.BLACK)
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         setContent {
             HayagTheme {
                 val signInState by viewModel.signInState.collectAsState()
                 val journeyState by viewModel.journeyState.collectAsState()
+                val summaries by viewModel.organizationSummaries.collectAsState()
+                val activeWorkspace by viewModel.activeWorkspace.collectAsState()
+                val feedback by viewModel.feedback.collectAsState()
                 MainScreen(
                     signInState = signInState,
                     onGoogleSignIn = ::signInWithGoogle,
@@ -51,6 +57,19 @@ class MainActivity : AppCompatActivity() {
                     onSelectOrganization = viewModel::selectOrganization,
                     onReloadOrganizations = viewModel::reloadOrganizations,
                     onSignOut = viewModel::signOut,
+                    organizationSummaries = summaries,
+                    activeWorkspace = activeWorkspace,
+                    feedback = feedback,
+                    workspaceActions = WorkspaceActions(
+                        onRecordTransaction = viewModel::recordTransaction,
+                        onVerifyTransaction = viewModel::verifyTransaction,
+                        onRejectTransaction = viewModel::rejectTransaction,
+                        onVoidTransaction = viewModel::voidTransaction,
+                        onRecordFine = viewModel::recordFine,
+                        onMarkFinePaid = viewModel::markFinePaid,
+                        onResetDemoData = viewModel::resetDemoData,
+                        onDismissFeedback = viewModel::dismissFeedback,
+                    ),
                 )
             }
         }

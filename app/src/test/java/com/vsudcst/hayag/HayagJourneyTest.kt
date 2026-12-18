@@ -20,6 +20,7 @@ import java.net.SocketTimeoutException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import com.vsudcst.hayag.ui.pesos
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -27,6 +28,42 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HayagJourneyTest {
+    @Test
+    fun dashboardRejectsAnotherOrganizationAndRetriesWithExactCentavos() = runBlocking {
+        fun payload(uuid: String) = """{"data":{"organizationUuid":"$uuid",
+            "role":"member","recent":[],"totalBudgetCentavos":120000,"fundBalanceCentavos":-105,
+            "verifiedIncomeCentavos":100,"verifiedExpensesCentavos":205,
+            "remainingBudgetCentavos":119795,"pendingCentavos":20,
+            "finesCollectedCentavos":40,"finesOutstandingCentavos":50,
+            "categories":[{"name":"Travel","allocatedCentavos":120000,"spentCentavos":205}]},
+            "feedback":{"opCode":"OK"}}"""
+        Fixture(this, Reply(body = access), Reply(body = page(1, listOf(organization))),
+            Reply(body = payload("wrong")), Reply(body = payload(organization.uuid)),
+            Reply(HttpStatusCode.Forbidden),
+        ).use { fixture ->
+            val journey = fixture.journey
+            journey.start()
+            fixture.await<JourneyState.Organizations>()
+            journey.select(organization)
+            suspend fun loaded() = withTimeout(5000) {
+                journey.state.filterIsInstance<JourneyState.Selected>().first {
+                    it.dashboard != null || it.problem != null
+                }
+            }
+            assertEquals(JourneyProblem.INVALID_RESPONSE, loaded().problem)
+            journey.retry()
+            val data = requireNotNull(loaded().dashboard)
+            assertEquals("₱-1.05", pesos(data.fundBalanceCentavos))
+            assertEquals("₱1,200.00", pesos(data.categories.single().allocatedCentavos))
+            assertEquals("/api/organizations/${organization.uuid}/dashboard", fixture.paths().last())
+            assertEquals("Bearer access-token", fixture.requests.last().headers[HttpHeaders.Authorization])
+            journey.retry()
+            val denied = loaded()
+            assertEquals(JourneyProblem.ACCESS_DENIED, denied.problem)
+            assertNull(denied.dashboard)
+        }
+    }
+
     @Test
     fun requiresExplicitResolutionAndThenReachesOrganizationSelection() = runBlocking {
         Fixture(this,

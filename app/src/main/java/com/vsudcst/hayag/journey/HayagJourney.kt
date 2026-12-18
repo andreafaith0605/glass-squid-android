@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.SerializationException
 
 interface HayagSession {
@@ -22,7 +23,11 @@ sealed interface JourneyState {
     data object NeedsResolution : JourneyState
     data object PendingMembership : JourneyState
     data class Organizations(val items: List<Organization>) : JourneyState
-    data class Selected(val organization: Organization) : JourneyState
+    data class Selected(
+        val organization: Organization,
+        val dashboard: Dashboard? = null,
+        val problem: JourneyProblem? = null,
+    ) : JourneyState
     data class Failed(val problem: JourneyProblem) : JourneyState
     data object SignInRequired : JourneyState
 }
@@ -48,16 +53,44 @@ class HayagJourney(
     }
 
     fun retry() {
+        val selected = state.value as? JourneyState.Selected
+        if (selected != null && job?.isActive != true) loadDashboard(selected.organization)
         if (state.value is JourneyState.Failed) run(currentStep)
     }
 
     fun select(organization: Organization) {
         val choices = state.value as? JourneyState.Organizations ?: return
-        if (organization in choices.items) mutableState.value = JourneyState.Selected(organization)
+        if (organization in choices.items) loadDashboard(organization)
+    }
+
+    private fun loadDashboard(organization: Organization) {
+        val selected = JourneyState.Selected(organization)
+        mutableState.value = selected
+        job = scope.launch {
+            val result = try {
+                selected.copy(dashboard = request { api.dashboard(it, organization.uuid) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: JourneyException) {
+                ensureActive()
+                if (e.problem == JourneyProblem.SIGN_IN_REQUIRED) {
+                    onProblem(e.problem)
+                    return@launch
+                }
+                selected.copy(problem = e.problem)
+            } catch (_: SerializationException) {
+                selected.copy(problem = JourneyProblem.INVALID_RESPONSE)
+            } catch (_: Exception) {
+                selected.copy(problem = JourneyProblem.UNAVAILABLE)
+            }
+            ensureActive()
+            mutableState.value = result
+        }
     }
 
     fun changeOrganization() {
         if (state.value == JourneyState.PendingMembership || state.value is JourneyState.Selected) {
+            job?.cancel()
             run(Step.LOAD_ORGANIZATIONS)
         }
     }
@@ -119,7 +152,7 @@ class HayagJourney(
             problem == JourneyProblem.SIGN_IN_REQUIRED -> JourneyState.SignInRequired
             else -> JourneyState.Failed(problem)
         }
-        if (problem == JourneyProblem.SIGN_IN_REQUIRED) {
+        if (problem == JourneyProblem.SIGN_IN_REQUIRED || problem == JourneyProblem.UNAUTHORIZED_TESTER) {
             try {
                 session.clear()
             } catch (e: CancellationException) {

@@ -1,5 +1,6 @@
-<resources>
-    <style name="Base.Theme.Hayag" parent="Theme.Material3.DayNight.NoActionBar">
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Base.Theme.Hayag" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
         <item name="colorPrimary">@color/hayag_primary_light</item>
         <item name="android:windowBackground">@color/hayag_background_light</item>
     </style>

@@ -159,6 +159,8 @@ class MainScreenTest {
         val orgA = Organization("12345678-0000-0000-0000-000000000001", "Hayag Test Organization")
         val orgB = Organization("12345678-0000-0000-0000-000000000002", "CSIT Student Council")
         val api = object : HayagApi {
+            override suspend fun dashboard(token: String, uuid: String) =
+                com.vsudcst.hayag.journey.Dashboard(uuid, 0, 0, 0, 0, 0, 0, 0, 0, emptyList(), "member", emptyList())
             override suspend fun readAccount(token: String) {
                 throw JourneyException(JourneyProblem.NO_LINKED_ACCOUNT)
             }
@@ -200,14 +202,15 @@ class MainScreenTest {
         composeTestRule.onNodeWithText("Resolve account").performClick()
         waitFor(orgA.name)
         composeTestRule.onNodeWithText(orgA.name).performClick()
-        waitFor("Organization selected")
-        composeTestRule.onNodeWithText(orgA.name).assertIsDisplayed()
+        waitFor("Fund balance")
+        composeTestRule.onNodeWithText(orgA.name + " · Member").assertIsDisplayed()
 
-        composeTestRule.onNodeWithText("Change organization").performClick()
+        composeTestRule.onNodeWithContentDescription("Open menu").performClick()
+        composeTestRule.onNodeWithText("Switch organization").performClick()
         waitFor(orgB.name)
         composeTestRule.onNodeWithText(orgB.name).performClick()
-        waitFor("Organization selected")
-        composeTestRule.onNodeWithText(orgB.name).assertIsDisplayed()
+        waitFor("Fund balance")
+        composeTestRule.onNodeWithText(orgB.name + " · Member").assertIsDisplayed()
     }
 
     @Test
@@ -226,7 +229,7 @@ class MainScreenTest {
             }
         }
         composeTestRule.onNodeWithText("Student Organization 1").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Sign out").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sign out").assertIsDisplayed()
         composeTestRule.onNodeWithText("Student Organization 12").performScrollTo().performClick()
         assertTrue(selected == items.last())
     }
