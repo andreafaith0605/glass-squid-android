@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -20,11 +21,19 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.IDToken
+import io.github.jan.supabase.auth.status.SessionStatus
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.android.Android
+import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.security.MessageDigest
 import java.security.SecureRandom
 import com.vsudcst.hayag.ui.MainScreen
 import com.vsudcst.hayag.ui.SignInState
+import com.vsudcst.hayag.journey.FlaskHayagApi
+import com.vsudcst.hayag.journey.HayagJourney
+import com.vsudcst.hayag.journey.JourneyState
 
 class MainActivity : AppCompatActivity() {
     private enum class AuthStage(val label: String) {
@@ -38,27 +47,72 @@ class MainActivity : AppCompatActivity() {
     private var authStage = AuthStage.CREDENTIAL_MANAGER
     private var signInState by mutableStateOf<SignInState>(SignInState.LoadingSession)
     private val credentialManager by lazy { CredentialManager.create(this) }
+    private var sessionAttached = false
+    private val apiClient = HttpClient(Android) {
+        followRedirects = false
+        install(HttpTimeout) {
+            connectTimeoutMillis = 8_000
+            requestTimeoutMillis = 15_000
+        }
+    }
+    private val journey by lazy {
+        HayagJourney(lifecycleScope, FlaskHayagApi(apiClient, BuildConfig.HAYAG_API_BASE_URL), SupabaseClient)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             MaterialTheme {
-                MainScreen(signInState = signInState, onGoogleSignIn = ::signInWithGoogle)
+                val journeyState by journey.state.collectAsState()
+                MainScreen(
+                    signInState = signInState,
+                    onGoogleSignIn = ::signInWithGoogle,
+                    journeyState = journeyState,
+                    onResolve = journey::resolve,
+                    onRetry = journey::retry,
+                    onSelectOrganization = journey::select,
+                    onReloadOrganizations = journey::changeOrganization,
+                    onSignOut = journey::signOut,
+                )
             }
         }
         lifecycleScope.launch {
             SupabaseClient.client.auth.sessionStatus.collect { status ->
-                signInState = when (status) {
-                    is io.github.jan.supabase.auth.status.SessionStatus.Authenticated -> SignInState.Authenticated
-                    is io.github.jan.supabase.auth.status.SessionStatus.NotAuthenticated -> SignInState.Ready
-                    else -> SignInState.LoadingSession
+                when (status) {
+                    is SessionStatus.Authenticated -> {
+                        if (!sessionAttached && signInState != SignInState.SigningIn) attachSession()
+                    }
+                    is SessionStatus.NotAuthenticated -> {
+                        if (sessionAttached) {
+                            sessionAttached = false
+                            if (journey.state.value !in setOf(JourneyState.SignInRequired, JourneyState.SigningOut)) {
+                                journey.reset()
+                                signInState = SignInState.Ready
+                            }
+                        } else if (signInState == SignInState.LoadingSession) {
+                            signInState = SignInState.Ready
+                        }
+                    }
+                    else -> Unit
                 }
             }
         }
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        apiClient.close()
+    }
+
+    private fun attachSession() {
+        sessionAttached = true
+        signInState = SignInState.Authenticated
+        journey.start()
+    }
+
     private fun signInWithGoogle() {
+        if (signInState == SignInState.SigningIn) return
         if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
             signInState = SignInState.Failed("Google sign-in is not configured on this build.")
             return
@@ -113,6 +167,8 @@ class MainActivity : AppCompatActivity() {
                         provider = Google
                         nonce = rawNonce
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     logAuthFailure(AuthStage.SUPABASE_EXCHANGE, e, safeErrorCategory(e))
                     signInState = SignInState.Failed("Sign-in failed. Check your connection and try again.")
@@ -129,13 +185,15 @@ class MainActivity : AppCompatActivity() {
                     signInState = SignInState.Failed("Sign-in failed. Check your connection and try again.")
                     return@launch
                 }
-                signInState = SignInState.Authenticated
+                attachSession()
             } catch (_: GetCredentialCancellationException) {
                 Log.i(TAG_AUTH, "stage=${AuthStage.CREDENTIAL_MANAGER.label} category=user_cancelled")
                 signInState = SignInState.Cancelled
             } catch (e: GetCredentialException) {
                 logAuthFailure(AuthStage.CREDENTIAL_MANAGER, e, "credential_request_failed")
                 signInState = SignInState.Failed("Google sign-in could not be completed. Please try again.")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logAuthFailure(authStage, e, safeErrorCategory(e))
                 signInState = SignInState.Failed("Sign-in failed. Check your connection and try again.")

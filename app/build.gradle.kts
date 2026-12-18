@@ -25,6 +25,17 @@ require(supabasePublishableKey.matches(Regex("sb_publishable_[A-Za-z0-9_-]+"))) 
     "SUPABASE_PUBLISHABLE_KEY must be a non-empty Supabase publishable key."
 }
 
+val hayagApiUrl = localProperties.getProperty("HAYAG_API_BASE_URL", "").trim()
+val parsedHayagApiUrl = hayagApiUrl.takeIf(String::isNotEmpty)?.let { URI(it) }
+require(parsedHayagApiUrl == null || (
+    parsedHayagApiUrl.host != null && parsedHayagApiUrl.userInfo == null &&
+        parsedHayagApiUrl.query == null && parsedHayagApiUrl.fragment == null &&
+        parsedHayagApiUrl.path in listOf("", "/") && (
+            parsedHayagApiUrl.scheme == "https" ||
+                (parsedHayagApiUrl.scheme == "http" && parsedHayagApiUrl.host in setOf("127.0.0.1", "10.0.2.2"))
+        )
+)) { "HAYAG_API_BASE_URL must be an HTTPS origin or a local Android debug origin." }
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.serialization)
@@ -63,9 +74,14 @@ android {
             "GOOGLE_WEB_CLIENT_ID",
             "\"${localProperties.getProperty("GOOGLE_WEB_CLIENT_ID", "")}\""
         )
+        val secureApiUrl = hayagApiUrl.takeIf { parsedHayagApiUrl?.scheme == "https" }.orEmpty()
+        buildConfigField("String", "HAYAG_API_BASE_URL", "\"$secureApiUrl\"")
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "HAYAG_API_BASE_URL", "\"$hayagApiUrl\"")
+        }
         release {
             optimization {
                 enable = true
@@ -97,6 +113,7 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
     testImplementation(libs.junit)
+    testImplementation(libs.ktor.client.mock)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(platform(libs.compose.bom))
