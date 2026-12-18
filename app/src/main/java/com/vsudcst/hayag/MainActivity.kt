@@ -12,6 +12,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.lifecycleScope
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -19,9 +20,6 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingExcept
 import com.vsudcst.hayag.journey.HayagViewModel
 import com.vsudcst.hayag.ui.MainScreen
 import com.vsudcst.hayag.ui.theme.HayagTheme
-import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.auth.providers.Google
-import io.github.jan.supabase.auth.providers.builtin.IDToken
 import java.security.MessageDigest
 import java.security.SecureRandom
 import kotlinx.coroutines.CancellationException
@@ -31,9 +29,6 @@ class MainActivity : AppCompatActivity() {
     private enum class AuthStage(val label: String) {
         CREDENTIAL_MANAGER("credential_manager_request"),
         GOOGLE_CREDENTIAL("google_credential_extraction"),
-        SUPABASE_EXCHANGE("supabase_id_token_exchange"),
-        SESSION_ESTABLISHMENT("supabase_session_establishment"),
-        UNEXPECTED("unexpected_authentication_failure")
     }
 
     private var authStage = AuthStage.CREDENTIAL_MANAGER
@@ -105,42 +100,23 @@ class MainActivity : AppCompatActivity() {
                     return@launch
                 }
 
-                authStage = AuthStage.SUPABASE_EXCHANGE
-                try {
-                    SupabaseClient.client.auth.signInWith(IDToken) {
-                        idToken = googleCredential.idToken
-                        provider = Google
-                        nonce = rawNonce
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    logAuthFailure(AuthStage.SUPABASE_EXCHANGE, e, safeErrorCategory(e))
-                    viewModel.onGoogleSignInFailed("Sign-in failed. Check your connection and try again.")
-                    return@launch
-                }
-
-                authStage = AuthStage.SESSION_ESTABLISHMENT
-                if (SupabaseClient.client.auth.currentSessionOrNull() == null) {
-                    logAuthFailure(
-                        AuthStage.SESSION_ESTABLISHMENT,
-                        IllegalStateException("Supabase returned without a current session"),
-                        "session_not_established"
-                    )
-                    viewModel.onGoogleSignInFailed("Sign-in failed. Check your connection and try again.")
-                    return@launch
-                }
-                viewModel.onGoogleSignInSucceeded()
+                viewModel.completeGoogleSignIn(googleCredential.idToken, rawNonce)
             } catch (_: GetCredentialCancellationException) {
                 Log.i(TAG_AUTH, "stage=${AuthStage.CREDENTIAL_MANAGER.label} category=user_cancelled")
                 viewModel.onGoogleSignInCancelled()
+            } catch (e: NoCredentialException) {
+                logAuthFailure(AuthStage.CREDENTIAL_MANAGER, e, "no_google_credential")
+                viewModel.onGoogleSignInFailed(
+                    "No Google account is available on this device. Add a Google account in device settings and try again."
+                )
             } catch (e: GetCredentialException) {
                 logAuthFailure(AuthStage.CREDENTIAL_MANAGER, e, "credential_request_failed")
                 viewModel.onGoogleSignInFailed("Google sign-in could not be completed. Please try again.")
             } catch (e: CancellationException) {
+                viewModel.onGoogleSignInInterrupted()
                 throw e
             } catch (e: Exception) {
-                logAuthFailure(authStage, e, safeErrorCategory(e))
+                logAuthFailure(authStage, e, "unexpected_exception")
                 viewModel.onGoogleSignInFailed("Sign-in failed. Check your connection and try again.")
             }
         }
@@ -151,13 +127,6 @@ class MainActivity : AppCompatActivity() {
             TAG_AUTH,
             "stage=${stage.label} exception=${exception.javaClass.simpleName} category=$category"
         )
-    }
-
-    private fun safeErrorCategory(exception: Exception): String = when (exception.javaClass.simpleName) {
-        "HttpRequestTimeoutException", "SocketTimeoutException" -> "network_timeout"
-        "HttpRequestException", "UnknownHostException", "ConnectException" -> "network_error"
-        "RestException", "AuthRestException" -> "supabase_auth_rejection"
-        else -> "unexpected_exception"
     }
 
     private fun createNonce(): String = ByteArray(32)

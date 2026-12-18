@@ -15,6 +15,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import java.io.IOException
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -157,16 +159,132 @@ class HayagJourneyTest {
         }
     }
 
-    private class Fixture(scope: CoroutineScope, vararg replies: Reply) : AutoCloseable {
+    @Test
+    fun unavailableNetworkAllowsManualRetryRecovery() = runBlocking {
+        Fixture(
+            this,
+            Reply(failure = IOException("No network")),
+            Reply(body = access),
+            Reply(body = page(1, listOf(organization))),
+        ).use { fixture ->
+            fixture.journey.start()
+            assertEquals(JourneyProblem.UNAVAILABLE, fixture.await<JourneyState.Failed>().problem)
+            fixture.journey.retry()
+            assertEquals(listOf(organization), fixture.await<JourneyState.Organizations>().items)
+        }
+    }
+
+    @Test
+    fun slowResponseTimeoutAllowsManualRetryRecovery() = runBlocking {
+        Fixture(
+            this,
+            Reply(failure = SocketTimeoutException("Read timed out")),
+            Reply(body = access),
+            Reply(body = page(1, listOf(organization))),
+        ).use { fixture ->
+            fixture.journey.start()
+            assertEquals(JourneyProblem.UNAVAILABLE, fixture.await<JourneyState.Failed>().problem)
+            fixture.journey.retry()
+            assertEquals(listOf(organization), fixture.await<JourneyState.Organizations>().items)
+        }
+    }
+
+    @Test
+    fun malformedJson200And404BodiesFailClosedWithInvalidResponse() = runBlocking {
+        Fixture(
+            this,
+            Reply(HttpStatusCode.OK, "<html>502 Bad Gateway</html>"),
+            Reply(HttpStatusCode.NotFound, "<html>Proxy 404</html>"),
+        ).use { fixture ->
+            fixture.journey.start()
+            assertEquals(JourneyProblem.INVALID_RESPONSE, fixture.await<JourneyState.Failed>().problem)
+            fixture.journey.retry()
+            assertEquals(JourneyProblem.INVALID_RESPONSE, fixture.await<JourneyState.Failed>().problem)
+        }
+    }
+
+    @Test
+    fun notFoundFeedbackWithUnexpectedDataStillTriggersResolution() = runBlocking {
+        Fixture(
+            this,
+            Reply(HttpStatusCode.NotFound, """{"data":{"detail":"unlinked"},"feedback":{"opCode":"NOT_FOUND"}}"""),
+        ).use { fixture ->
+            fixture.journey.start()
+            assertEquals(JourneyState.NeedsResolution, fixture.await<JourneyState.NeedsResolution>())
+        }
+    }
+
+    @Test
+    fun conflictOnResolutionStopsWithoutLoadingOrganizations() = runBlocking {
+        Fixture(
+            this,
+            Reply(HttpStatusCode.NotFound, """{"data":null,"feedback":{"opCode":"NOT_FOUND"}}"""),
+            Reply(HttpStatusCode.Conflict, """{"data":null,"feedback":{"opCode":"CONFLICT"}}"""),
+        ).use { fixture ->
+            fixture.journey.start()
+            fixture.await<JourneyState.NeedsResolution>()
+            fixture.journey.resolve()
+            assertEquals(JourneyProblem.IDENTITY_CONFLICT, fixture.await<JourneyState.Failed>().problem)
+            assertEquals(listOf("/api/auth/me", "/api/auth/session"), fixture.paths())
+        }
+    }
+
+    @Test
+    fun rateLimit429AllowsManualRetryRecovery() = runBlocking {
+        Fixture(
+            this,
+            Reply(HttpStatusCode.TooManyRequests),
+            Reply(body = access),
+            Reply(body = page(1, listOf(organization))),
+        ).use { fixture ->
+            fixture.journey.start()
+            assertEquals(JourneyProblem.UNAVAILABLE, fixture.await<JourneyState.Failed>().problem)
+            fixture.journey.retry()
+            assertEquals(listOf(organization), fixture.await<JourneyState.Organizations>().items)
+        }
+    }
+
+    @Test
+    fun blankBaseUrlReportsNotConfiguredWithoutNetworkCalls() = runBlocking {
+        Fixture(this, baseUrl = "").use { fixture ->
+            fixture.journey.start()
+            assertEquals(JourneyProblem.NOT_CONFIGURED, fixture.await<JourneyState.Failed>().problem)
+            assertEquals(emptyList<String>(), fixture.paths())
+        }
+    }
+
+    @Test
+    fun blankOrganizationNameOrNonCanonicalUuidIsRejected() = runBlocking {
+        val blankName = Organization("12345678-0000-0000-0000-000000000001", "   ")
+        val upperUuid = Organization("12345678-0000-0000-0000-00000000000A", "Upper UUID")
+        Fixture(
+            this,
+            Reply(body = access),
+            Reply(body = page(1, listOf(blankName))),
+            Reply(body = page(1, listOf(upperUuid))),
+        ).use { fixture ->
+            fixture.journey.start()
+            assertEquals(JourneyProblem.INVALID_RESPONSE, fixture.await<JourneyState.Failed>().problem)
+            fixture.journey.retry()
+            assertEquals(JourneyProblem.INVALID_RESPONSE, fixture.await<JourneyState.Failed>().problem)
+        }
+    }
+
+    private class Fixture(
+        scope: CoroutineScope,
+        vararg replies: Reply,
+        baseUrl: String = "https://hayag.example.test",
+    ) : AutoCloseable {
         val requests = mutableListOf<HttpRequestData>()
         val session = FakeSession()
         private val engine = MockEngine { request ->
             requests.add(request)
             val reply = replies[requests.lastIndex]
+            reply.failure?.let { throw it }
             respond(reply.body, reply.status, headersOf(HttpHeaders.ContentType, "application/json"))
         }
         private val client = HttpClient(engine)
-        val journey = HayagJourney(scope, FlaskHayagApi(client, "https://hayag.example.test"), session)
+        val journey = HayagJourney(scope, FlaskHayagApi(client, baseUrl), session)
 
         fun paths() = requests.map { it.url.encodedPath }
 
@@ -194,7 +312,11 @@ class HayagJourneyTest {
         override suspend fun signOut() = clear()
     }
 
-    private data class Reply(val status: HttpStatusCode = HttpStatusCode.OK, val body: String = "")
+    private data class Reply(
+        val status: HttpStatusCode = HttpStatusCode.OK,
+        val body: String = "",
+        val failure: Exception? = null,
+    )
 
     private companion object {
         val organization = Organization("12345678-0000-0000-0000-000000000001", "Hayag Test Organization")

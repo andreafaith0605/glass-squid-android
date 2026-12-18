@@ -72,7 +72,7 @@ class FlaskHayagApi(private val http: HttpClient, baseUrl: String) : HayagApi {
             401 -> throw JourneyException(JourneyProblem.SIGN_IN_REQUIRED)
             403 -> throw JourneyException(JourneyProblem.ACCESS_DENIED)
             404 -> {
-                val feedback = json.decodeFromString<Envelope<AccessResponse>>(response.bodyAsText()).feedback
+                val feedback = json.decodeFromString<FeedbackEnvelope>(response.bodyAsText()).feedback
                 val problem = if (path == "/api/auth/me" && feedback.opCode == "NOT_FOUND")
                     JourneyProblem.NO_LINKED_ACCOUNT else JourneyProblem.INVALID_RESPONSE
                 throw JourneyException(problem)
@@ -87,6 +87,9 @@ class FlaskHayagApi(private val http: HttpClient, baseUrl: String) : HayagApi {
         }
         return envelope.data
     }
+
+    @Serializable
+    private data class FeedbackEnvelope(val feedback: Feedback)
 
     @Serializable
     private data class Envelope<T>(val data: T?, val feedback: Feedback)

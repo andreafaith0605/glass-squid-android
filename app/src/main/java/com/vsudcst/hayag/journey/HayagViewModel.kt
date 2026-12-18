@@ -1,15 +1,19 @@
 package com.vsudcst.hayag.journey
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vsudcst.hayag.BuildConfig
 import com.vsudcst.hayag.SupabaseClient
 import com.vsudcst.hayag.ui.SignInState
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.Google
+import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
 import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,10 +75,45 @@ class HayagViewModel : ViewModel() {
         return true
     }
 
-    fun onGoogleSignInSucceeded() = attachSession()
+    fun completeGoogleSignIn(googleIdToken: String, rawNonce: String) {
+        viewModelScope.launch {
+            try {
+                SupabaseClient.client.auth.signInWith(IDToken) {
+                    idToken = googleIdToken
+                    provider = Google
+                    nonce = rawNonce
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(
+                    TAG_AUTH,
+                    "stage=supabase_id_token_exchange exception=${e.javaClass.simpleName} category=${safeErrorCategory(e)}"
+                )
+                mutableSignInState.value = SignInState.Failed("Sign-in failed. Check your connection and try again.")
+                return@launch
+            }
+
+            if (SupabaseClient.client.auth.currentSessionOrNull() == null) {
+                Log.w(
+                    TAG_AUTH,
+                    "stage=supabase_session_establishment exception=IllegalStateException category=session_not_established"
+                )
+                mutableSignInState.value = SignInState.Failed("Sign-in failed. Check your connection and try again.")
+                return@launch
+            }
+            attachSession()
+        }
+    }
 
     fun onGoogleSignInCancelled() {
         mutableSignInState.value = SignInState.Cancelled
+    }
+
+    fun onGoogleSignInInterrupted() {
+        if (mutableSignInState.value == SignInState.SigningIn) {
+            mutableSignInState.value = SignInState.Ready
+        }
     }
 
     fun onGoogleSignInFailed(message: String) {
@@ -97,8 +136,18 @@ class HayagViewModel : ViewModel() {
         journey.start()
     }
 
+    private fun safeErrorCategory(exception: Exception): String = when (exception.javaClass.simpleName) {
+        "HttpRequestTimeoutException", "SocketTimeoutException" -> "network_timeout"
+        "HttpRequestException", "UnknownHostException", "ConnectException" -> "network_error"
+        "RestException", "AuthRestException" -> "supabase_auth_rejection"
+        else -> "unexpected_exception"
+    }
+
     override fun onCleared() {
-        super.onCleared()
         apiClient.close()
+    }
+
+    private companion object {
+        const val TAG_AUTH = "HayagAuth"
     }
 }

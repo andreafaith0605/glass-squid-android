@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vsudcst.hayag.journey.HayagApi
 import com.vsudcst.hayag.journey.HayagJourney
@@ -207,6 +208,27 @@ class MainScreenTest {
         composeTestRule.onNodeWithText(orgB.name).performClick()
         waitFor("Organization selected")
         composeTestRule.onNodeWithText(orgB.name).assertIsDisplayed()
+    }
+
+    @Test
+    fun manyOrganizationsRemainScrollableToSignOut() {
+        val items = (1..12).map { index ->
+            Organization("12345678-0000-0000-0000-%012d".format(index), "Student Organization $index")
+        }
+        var selected: Organization? = null
+        composeTestRule.setContent {
+            HayagTheme {
+                MainScreen(
+                    signInState = SignInState.Authenticated,
+                    journeyState = JourneyState.Organizations(items),
+                    onSelectOrganization = { selected = it },
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("Student Organization 1").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sign out").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Student Organization 12").performScrollTo().performClick()
+        assertTrue(selected == items.last())
     }
 
     private fun waitFor(text: String) {
